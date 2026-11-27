@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f1420">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Türkiye Radyo</title>
+<style>
+:root{--bg:#0f1420;--card:#18202f;--card2:#202a3d;--acc:#ff5a36;--tx:#eef2f8;--mut:#8b97ad}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,Segoe UI,Roboto,sans-serif;padding-bottom:170px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 14px 8px;border-bottom:1px solid #222c40}
+h1{margin:0 0 8px;font-size:20px;display:flex;justify-content:space-between;align-items:baseline}
+h1 small{font-size:11px;color:var(--mut);font-weight:400}
+input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;background:var(--card);color:var(--tx);font-size:16px;outline:none}
+.tabs,.tags{display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.tabs button,.tags button{flex:none;border:0;border-radius:20px;padding:7px 14px;background:var(--card);color:var(--mut);font-size:14px;cursor:pointer}
+.tabs button.on,.tags button.on{background:var(--acc);color:#fff}
+#list{padding:8px 10px}
+.st{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:10px 12px;margin:7px 0;cursor:pointer}
+.st.cur{outline:2px solid var(--acc);background:var(--card2)}
+.logo{width:46px;height:46px;border-radius:10px;background:#2a3550;flex:none;object-fit:contain;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--mut);overflow:hidden}
+.info{flex:1;min-width:0}
+.nm{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.fav{border:0;background:none;font-size:24px;color:var(--mut);cursor:pointer;padding:4px 6px}
+.fav.on{color:#ffc933}
+#msg{text-align:center;color:var(--mut);padding:30px 16px}
+#msg button{margin-top:10px;padding:9px 18px;border:0;border-radius:10px;background:var(--acc);color:#fff;font-size:15px}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#141b2a;border-top:1px solid #26314a;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+#now{display:flex;align-items:center;gap:12px}
+#now .nm{font-size:15px}
+#pp{width:54px;height:54px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:22px;flex:none;cursor:pointer}
+.row{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:var(--mut)}
+.row input[type=range]{flex:1;accent-color:var(--acc)}
+.row select{background:var(--card);color:var(--tx);border:0;border-radius:8px;padding:6px}
+#st{color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+  <h1>📻 Türkiye Radyo <small>v1.2.0</small></h1>
+  <input type="search" id="q" placeholder="Radyo ara…" autocomplete="off">
+  <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tFav">★ Favoriler</button><button id="ref">⟳ Listeyi yenile</button></div>
+  <div class="sub" id="upd" style="margin-top:4px"></div>
+  <div class="tags" id="tags"></div>
+</header>
+<div id="list"></div>
+<div id="msg">Radyolar yükleniyor…</div>
+
+<div id="bar">
+  <div id="now">
+    <div class="logo" id="nLogo">📻</div>
+    <div class="info"><div class="nm" id="nName">Bir radyo seçin</div><div class="sub" id="nSub"><span id="st"></span></div></div>
+    <button id="pp">▶</button>
+  </div>
+  <div class="row">
+    🔊 <input type="range" id="vol" min="0" max="1" step="0.01" value="1">
+    ⏲ <select id="sleep"><option value="0">Uyku: kapalı</option><option value="15">15 dk</option><option value="30">30 dk</option><option value="60">60 dk</option><option value="90">90 dk</option></select>
+  </div>
+</div>
+<audio id="au" preload="none"></audio>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<script>
+(function(){
+const SERVERS=["https://de1.api.radio-browser.info","https://nl1.api.radio-browser.info","https://at1.api.radio-browser.info","https://fi1.api.radio-browser.info"];
+const $=id=>document.getElementById(id), au=$('au');
+let all=[],view='all',tag='',cur=null,hls=null,sleepT=null;
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let favs=ls.get('tr_favs',[]);
+const TAGS=['pop','türk pop','haber','arabesk','türkü','rock','klasik','slow','dini','spor','dance','rap','caz'];
+
+async function fetchList(){
+  for(const s of SERVERS){
+    try{
+      const r=await fetch(s+'/json/stations/search?countrycode=TR&hidebroken=true&order=clickcount&reverse=true&limit=600');
+      if(!r.ok)continue;
+      const d=await r.json();
+      let l=d.map(x=>({id:x.stationuuid,name:(x.name||'').trim(),url:x.url_resolved||x.url,logo:x.favicon,tags:(x.tags||'').toLowerCase(),city:x.state||'',codec:x.codec,bit:x.bitrate,hls:x.hls===1}))
+           .filter(x=>x.name&&x.url&&x.url.startsWith('https'));
+      const seen=new Set();l=l.filter(x=>{const k=x.name.toLowerCase();if(seen.has(k))return false;seen.add(k);return true});
+      if(l.length){ls.set('tr_cache',l);ls.set('tr_cache_time',Date.now());return l}
+    }catch(e){}
+  }
+  return null;
+}
+function stamp(){const t=ls.get('tr_cache_time',0);$('upd').textContent=t?'Liste: '+new Date(t).toLocaleDateString('tr-TR'):''}
+async function load(manual){
+  const cache=ls.get('tr_cache',null);
+  if(cache&&cache.length&&!manual){all=cache;done();stamp()}
+  else{$('msg').style.display='block';$('msg').textContent='Radyolar yükleniyor…'}
+  $('ref').disabled=true;$('ref').textContent='⟳ Güncelleniyor…';
+  const l=await fetchList();
+  $('ref').disabled=false;$('ref').textContent='⟳ Listeyi yenile';
+  if(l){const first=!all.length;all=l;if(first||manual){done()}else{buildTags();render()}stamp()}
+  else if(!all.length){$('msg').innerHTML='Radyo listesi alınamadı ve cihazda kayıtlı liste yok. İnternet bağlantınızı kontrol edin.<br><button onclick="location.reload()">Tekrar dene</button>'}
+  else if(manual){$('upd').textContent='Güncellenemedi (çevrimdışı liste)'}
+}
+function done(note){$('msg').style.display='none';buildTags();render();const l=ls.get('tr_last',null);if(l){const s=all.find(x=>x.id===l);if(s)setCur(s,false)}}
+
+function buildTags(){
+  const el=$('tags');el.innerHTML='';
+  TAGS.forEach(t=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{tag=(tag===t?'':t);[...el.children].forEach(c=>c.classList.toggle('on',c.textContent===tag));render()};el.appendChild(b)});
+}
+function render(){
+  const q=$('q').value.trim().toLocaleLowerCase('tr');
+  let items=all;
+  if(view==='fav')items=items.filter(x=>favs.includes(x.id));
+  if(tag)items=items.filter(x=>x.tags.includes(tag));
+  if(q)items=items.filter(x=>(x.name+' '+x.tags+' '+x.city).toLocaleLowerCase('tr').includes(q));
+  const box=$('list');box.innerHTML='';
+  if(!items.length){$('msg').style.display='block';$('msg').textContent=view==='fav'?'Henüz favori yok. ☆ ile ekleyin.':'Sonuç bulunamadı.';return}
+  $('msg').style.display='none';
+  const frag=document.createDocumentFragment();
+  items.slice(0,300).forEach(s=>{
+    const d=document.createElement('div');d.className='st'+(cur&&cur.id===s.id?' cur':'');d.dataset.id=s.id;
+    const lg=document.createElement('div');lg.className='logo';lg.textContent=s.name[0]||'📻';
+    if(s.logo&&s.logo.startsWith('https')){const im=new Image();im.className='logo';im.loading='lazy';im.src=s.logo;im.onload=()=>{lg.replaceWith(im)};}
+    const inf=document.createElement('div');inf.className='info';
+    inf.innerHTML='<div class="nm"></div><div class="sub"></div>';
+    inf.firstChild.textContent=s.name;
+    inf.lastChild.textContent=[s.city,s.tags.split(',').slice(0,2).join(', '),s.bit?s.bit+' kbps':''].filter(Boolean).join(' · ');
+    const f=document.createElement('button');f.className='fav'+(favs.includes(s.id)?' on':'');f.textContent=favs.includes(s.id)?'★':'☆';
+    f.onclick=e=>{e.stopPropagation();toggleFav(s.id)};
+    d.append(lg,inf,f);d.onclick=()=>setCur(s,true);frag.appendChild(d);
+  });
+  box.appendChild(frag);
+}
+function toggleFav(id){favs=favs.includes(id)?favs.filter(x=>x!==id):[...favs,id];ls.set('tr_favs',favs);render()}
+
+function setCur(s,play){
+  cur=s;ls.set('tr_last',s.id);
+  $('nName').textContent=s.name;$('st').textContent='';
+  $('nSub').firstChild&&0;
+  $('nLogo').textContent='📻';
+  document.querySelectorAll('.st').forEach(e=>e.classList.toggle('cur',e.dataset.id===s.id));
+  if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:s.name,artist:'Türkiye Radyo',artwork:s.logo&&s.logo.startsWith('https')?[{src:s.logo}]:[]})}
+  if(play)start(); else{stopStream()}
+}
+function stopStream(){if(hls){hls.destroy();hls=null}au.pause();au.removeAttribute('src');au.load();$('pp').textContent='▶'}
+function start(){
+  if(!cur)return;
+  if(hls){hls.destroy();hls=null}
+  $('st').textContent='Bağlanıyor…';
+  const isHls=cur.hls||/\.m3u8(\?|$)/i.test(cur.url);
+  if(isHls&&!au.canPlayType('application/vnd.apple.mpegurl')&&window.Hls&&Hls.isSupported()){
+    hls=new Hls();hls.loadSource(cur.url);hls.attachMedia(au);
+    hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)failNext()});
+  }else au.src=cur.url;
+  au.play().catch(e=>{if(e&&e.name==='NotAllowedError')$('st').textContent='Oynat düğmesine dokunun';else if(!e||e.name!=='AbortError')failNext()});
+}
+$('pp').onclick=()=>{if(!cur)return;if(au.paused){au.src||hls?au.play().catch(()=>start()):start()}else au.pause()};
+au.onplaying=()=>{fails=0;$('pp').textContent='⏸';$('st').textContent='Çalıyor'};
+au.onpause=()=>{$('pp').textContent='▶';if($('st').textContent==='Çalıyor')$('st').textContent='Durdu'};
+au.onwaiting=()=>{$('st').textContent='Tamponlanıyor…'};
+let fails=0;
+function failNext(){
+  $('pp').textContent='▶';
+  if(fails>=5){$('st').textContent='Yayın açılamadı, başka radyo deneyin';fails=0;return}
+  fails++;$('st').textContent='Yayın açılamadı, sonraki deneniyor…';
+  const l=[...document.querySelectorAll('.st')].map(e=>e.dataset.id);
+  if(!cur||!l.length)return;
+  const i=(l.indexOf(cur.id)+1)%l.length;
+  setTimeout(()=>setCur(all.find(x=>x.id===l[i]),true),1200);
+}
+au.onerror=failNext;
+if('mediaSession' in navigator){
+  navigator.mediaSession.setActionHandler('play',()=>au.play());
+  navigator.mediaSession.setActionHandler('pause',()=>au.pause());
+  const step=d=>{const l=[...document.querySelectorAll('.st')].map(e=>e.dataset.id);if(!cur||!l.length)return;let i=l.indexOf(cur.id);i=(i+d+l.length)%l.length;setCur(all.find(x=>x.id===l[i]),true)};
+  navigator.mediaSession.setActionHandler('nexttrack',()=>step(1));
+  navigator.mediaSession.setActionHandler('previoustrack',()=>step(-1));
+}
+$('vol').value=ls.get('tr_vol',1);au.volume=+$('vol').value;
+$('vol').oninput=e=>{au.volume=+e.target.value;ls.set('tr_vol',au.volume)};
+$('sleep').onchange=e=>{clearTimeout(sleepT);const m=+e.target.value;if(m)sleepT=setTimeout(()=>{au.pause();$('sleep').value='0'},m*60000)};
+$('q').oninput=render;
+$('tAll').onclick=()=>{view='all';$('tAll').classList.add('on');$('tFav').classList.remove('on');render()};
+$('tFav').onclick=()=>{view='fav';$('tFav').classList.add('on');$('tAll').classList.remove('on');render()};
+$('ref').onclick=()=>load(true);
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+load();
+})();
+</script>
+</body>
+</html>

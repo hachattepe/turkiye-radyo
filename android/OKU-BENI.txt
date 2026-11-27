@@ -1,0 +1,9 @@
+Türkiye Radyo v1.2.0 - Android Studio projesi
+
+1) Android Studio > File > Open > bu klasörü (TurkiyeRadyo) seçin. Gradle eşitlemesi bitsin (internet gerekir).
+2) Menü: Build > Build Bundle(s) / APK(s) > Build APK(s)
+3) APK yolu: app/build/outputs/apk/debug/app-debug.apk -> telefona atıp kurun.
+
+Radyo arayüzü: app/src/main/assets/index.html (HTML'i değiştirip yeniden derleyebilirsiniz).
+Yeni sürümde app/build.gradle içinde versionCode ve versionName değerlerini artırın.
+Geri tuşu uygulamayı kapatmaz, arka plana alır (radyo çalmaya devam eder). Tamamen kapatmak için son uygulamalardan kaydırın.
