@@ -42,9 +42,9 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 </head>
 <body>
 <header>
-  <h1>📻 Türkiye Radyo <small>v1.3.0</small></h1>
+  <h1>📻 Türkiye Radyo <small>v1.4.0</small></h1>
   <input type="search" id="q" placeholder="Radyo ara…" autocomplete="off">
-  <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
+  <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="srt">A-Z sırala</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
   <div class="sub" id="upd" style="margin-top:4px"></div>
   <div class="tags" id="tags"></div>
 </header>
@@ -69,7 +69,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 (function(){
 const SERVERS=["https://de1.api.radio-browser.info","https://nl1.api.radio-browser.info","https://at1.api.radio-browser.info","https://fi1.api.radio-browser.info"];
 const $=id=>document.getElementById(id), au=$('au');
-let all=[],view='all',tag='',cur=null,hls=null,sleepT=null;
+let sortAZ=false,all=[],view='all',tag='',cur=null,hls=null,sleepT=null;
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let favs=ls.get('tr_favs',[]);
 const TAGS=['pop','türk pop','haber','arabesk','türkü','rock','klasik','slow','dini','spor','dance','rap','caz'];
@@ -113,6 +113,7 @@ function render(){
   if(view==='rec')items=recent.map(id=>all.find(x=>x.id===id)).filter(Boolean);
   if(tag)items=items.filter(x=>x.tags.includes(tag));
   if(q)items=items.filter(x=>(x.name+' '+x.tags+' '+x.city).toLocaleLowerCase('tr').includes(q));
+  if(sortAZ&&view!=='rec')items=[...items].sort((a,b)=>a.name.localeCompare(b.name,'tr'));
   const box=$('list');box.innerHTML='';
   if(!items.length){$('msg').style.display='block';$('msg').textContent=view==='fav'?'Henüz favori yok. ☆ ile ekleyin.':view==='rec'?'Henüz dinlenen radyo yok.':'Sonuç bulunamadı.';return}
   $('msg').style.display='none';
@@ -142,7 +143,7 @@ let recent=ls.get('tr_recent',[]);
 function addRecent(id){recent=[id,...recent.filter(x=>x!==id)].slice(0,20);ls.set('tr_recent',recent)}
 function setCur(s,play){
   cur=s;ls.set('tr_last',s.id);if(play)addRecent(s.id);
-  $('nName').textContent=s.name;$('st').textContent='';
+  $('nName').textContent=s.name;nat();$('st').textContent='';
   $('nSub').firstChild&&0;
   $('nLogo').textContent='📻';
   document.querySelectorAll('.st').forEach(e=>e.classList.toggle('cur',e.dataset.id===s.id));
@@ -162,6 +163,9 @@ function start(){
   au.play().catch(e=>{if(e&&e.name==='NotAllowedError')$('st').textContent='Oynat düğmesine dokunun';else if(!e||e.name!=='AbortError')failNext()});
 }
 $('pp').onclick=()=>{if(!cur)return;if(au.paused){au.src||hls?au.play().catch(()=>start()):start()}else au.pause()};
+function nat(){try{if(window.AndroidRadio)AndroidRadio.state(cur?cur.name:'',!au.paused)}catch(e){}}
+window.toggleRadio=()=>$('pp').click();
+au.addEventListener('playing',nat);au.addEventListener('pause',nat);
 au.onplaying=()=>{fails=0;$('pp').textContent='⏸';$('st').textContent='Çalıyor'};
 au.onpause=()=>{$('pp').textContent='▶';if($('st').textContent==='Çalıyor')$('st').textContent='Durdu'};
 au.onwaiting=()=>{$('st').textContent='Tamponlanıyor…'};
@@ -191,6 +195,8 @@ function setView(v){view=v;[['all','tAll'],['fav','tFav'],['rec','tRec']].forEac
 $('tAll').onclick=()=>setView('all');
 $('tFav').onclick=()=>setView('fav');
 $('tRec').onclick=()=>setView('rec');
+$('srt').onclick=()=>{sortAZ=!sortAZ;ls.set('tr_sort',sortAZ);$('srt').classList.toggle('on',sortAZ);render()};
+sortAZ=ls.get('tr_sort',false);$('srt').classList.toggle('on',sortAZ);
 $('rnd').onclick=()=>{if(!all.length)return;setCur(all[Math.floor(Math.random()*all.length)],true)};
 $('ref').onclick=()=>load(true);
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});

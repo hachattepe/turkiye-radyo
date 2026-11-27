@@ -2,15 +2,34 @@ package tr.radyo.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
     private WebView web;
+
+    private final BroadcastReceiver toggleReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (web != null) web.post(() -> web.evaluateJavascript("window.toggleRadio&&window.toggleRadio()", null));
+        }
+    };
+
+    /** Web sayfasından bildirimi güncelleme köprüsü. */
+    private class Bridge {
+        @JavascriptInterface public void state(String name, boolean playing) {
+            Intent i = new Intent(MainActivity.this, KeepAliveService.class)
+                    .putExtra("name", name).putExtra("playing", playing);
+            try { startService(i); } catch (Exception ignored) { }
+        }
+    }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -25,9 +44,13 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.addJavascriptInterface(new Bridge(), "AndroidRadio");
         web.setWebViewClient(new WebViewClient());
         if (b == null) web.loadUrl("file:///android_asset/index.html");
         else web.restoreState(b);
+        IntentFilter f = new IntentFilter(KeepAliveService.ACTION_TOGGLE);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(toggleReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(toggleReceiver, f);
         startKeepAlive();
     }
 
@@ -44,6 +67,7 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
 
     @Override protected void onDestroy() {
+        try { unregisterReceiver(toggleReceiver); } catch (Exception ignored) { }
         stopService(new Intent(this, KeepAliveService.class));
         if (web != null) web.destroy();
         super.onDestroy();
