@@ -42,9 +42,9 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 </head>
 <body>
 <header>
-  <h1>📻 Türkiye Radyo <small>v1.2.0</small></h1>
+  <h1>📻 Türkiye Radyo <small>v1.3.0</small></h1>
   <input type="search" id="q" placeholder="Radyo ara…" autocomplete="off">
-  <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tFav">★ Favoriler</button><button id="ref">⟳ Listeyi yenile</button></div>
+  <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
   <div class="sub" id="upd" style="margin-top:4px"></div>
   <div class="tags" id="tags"></div>
 </header>
@@ -110,10 +110,11 @@ function render(){
   const q=$('q').value.trim().toLocaleLowerCase('tr');
   let items=all;
   if(view==='fav')items=items.filter(x=>favs.includes(x.id));
+  if(view==='rec')items=recent.map(id=>all.find(x=>x.id===id)).filter(Boolean);
   if(tag)items=items.filter(x=>x.tags.includes(tag));
   if(q)items=items.filter(x=>(x.name+' '+x.tags+' '+x.city).toLocaleLowerCase('tr').includes(q));
   const box=$('list');box.innerHTML='';
-  if(!items.length){$('msg').style.display='block';$('msg').textContent=view==='fav'?'Henüz favori yok. ☆ ile ekleyin.':'Sonuç bulunamadı.';return}
+  if(!items.length){$('msg').style.display='block';$('msg').textContent=view==='fav'?'Henüz favori yok. ☆ ile ekleyin.':view==='rec'?'Henüz dinlenen radyo yok.':'Sonuç bulunamadı.';return}
   $('msg').style.display='none';
   const frag=document.createDocumentFragment();
   items.slice(0,300).forEach(s=>{
@@ -130,10 +131,17 @@ function render(){
   });
   box.appendChild(frag);
 }
-function toggleFav(id){favs=favs.includes(id)?favs.filter(x=>x!==id):[...favs,id];ls.set('tr_favs',favs);render()}
+function toggleFav(id){
+  const added=!favs.includes(id);
+  favs=added?[...favs,id]:favs.filter(x=>x!==id);ls.set('tr_favs',favs);
+  if(added&&$('q').value){$('q').value='';window.scrollTo(0,0)}
+  render();
+}
 
+let recent=ls.get('tr_recent',[]);
+function addRecent(id){recent=[id,...recent.filter(x=>x!==id)].slice(0,20);ls.set('tr_recent',recent)}
 function setCur(s,play){
-  cur=s;ls.set('tr_last',s.id);
+  cur=s;ls.set('tr_last',s.id);if(play)addRecent(s.id);
   $('nName').textContent=s.name;$('st').textContent='';
   $('nSub').firstChild&&0;
   $('nLogo').textContent='📻';
@@ -179,8 +187,11 @@ $('vol').value=ls.get('tr_vol',1);au.volume=+$('vol').value;
 $('vol').oninput=e=>{au.volume=+e.target.value;ls.set('tr_vol',au.volume)};
 $('sleep').onchange=e=>{clearTimeout(sleepT);const m=+e.target.value;if(m)sleepT=setTimeout(()=>{au.pause();$('sleep').value='0'},m*60000)};
 $('q').oninput=render;
-$('tAll').onclick=()=>{view='all';$('tAll').classList.add('on');$('tFav').classList.remove('on');render()};
-$('tFav').onclick=()=>{view='fav';$('tFav').classList.add('on');$('tAll').classList.remove('on');render()};
+function setView(v){view=v;[['all','tAll'],['fav','tFav'],['rec','tRec']].forEach(([k,id])=>$(id).classList.toggle('on',k===v));render()}
+$('tAll').onclick=()=>setView('all');
+$('tFav').onclick=()=>setView('fav');
+$('tRec').onclick=()=>setView('rec');
+$('rnd').onclick=()=>{if(!all.length)return;setCur(all[Math.floor(Math.random()*all.length)],true)};
 $('ref').onclick=()=>load(true);
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 load();
