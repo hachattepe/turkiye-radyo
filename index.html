@@ -14,6 +14,7 @@
 body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,Segoe UI,Roboto,sans-serif;padding-bottom:170px}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 14px 8px;border-bottom:1px solid #222c40}
 h1{margin:0 0 8px;font-size:20px;display:flex;justify-content:space-between;align-items:baseline}
+.by{font-size:10px;color:var(--mut);letter-spacing:.6px;margin:-5px 0 8px}
 h1 small{font-size:11px;color:var(--mut);font-weight:400}
 input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;background:var(--card);color:var(--tx);font-size:16px;outline:none}
 .tabs,.tags{display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
@@ -42,7 +43,8 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 </head>
 <body>
 <header>
-  <h1>📻 Türkiye Radyo <small>v1.4.0</small></h1>
+  <h1>📻 Türkiye Radyo <small>v1.4.1</small></h1>
+  <div class="by">Created By E. ÇETİNKAYA</div>
   <input type="search" id="q" placeholder="Radyo ara…" autocomplete="off">
   <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="srt">A-Z sırala</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
   <div class="sub" id="upd" style="margin-top:4px"></div>
