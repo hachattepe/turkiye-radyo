@@ -8,6 +8,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      KS_PASS: radyo-ks-pass
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -16,6 +18,20 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || yes | sdkmanager --licenses > /dev/null || true
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
+      - name: İmza anahtarını geri yükle (önbellek)
+        uses: actions/cache@v4
+        with:
+          path: android/app/release.keystore
+          key: radyo-keystore-v1
+      - name: İmza anahtarını hazırla
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > android/app/release.keystore
+          elif [ ! -f android/app/release.keystore ]; then
+            keytool -genkeypair -keystore android/app/release.keystore -alias radyo -keyalg RSA -keysize 2048 -validity 36500 -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=Turkiye Radyo"
+          fi
       - name: Web dosyasını APK içine kopyala
         run: cp index.html android/app/src/main/assets/index.html
       - name: Derle

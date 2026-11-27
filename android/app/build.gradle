@@ -6,8 +6,20 @@ android {
         applicationId "tr.radyo.app"
         minSdk 24
         targetSdk 34
-        versionCode 6
-        versionName "1.4.1"
+        versionCode 7
+        versionName "1.5.0"
+    }
+    signingConfigs {
+        debug {
+            // Sabit imza: anahtar dosyası depoda tutulmaz, derleme sırasında geri yüklenir.
+            def ks = file('release.keystore')
+            if (ks.exists()) {
+                storeFile ks
+                storePassword System.getenv('KS_PASS') ?: 'android'
+                keyAlias 'radyo'
+                keyPassword System.getenv('KS_PASS') ?: 'android'
+            }
+        }
     }
     buildTypes { release { minifyEnabled false } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

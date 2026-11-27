@@ -27,6 +27,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 .info{flex:1;min-width:0}
 .nm{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sub{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.q{color:#ffb199;font-weight:600}
 .fav{border:0;background:none;font-size:24px;color:var(--mut);cursor:pointer;padding:4px 6px}
 .fav.on{color:#ffc933}
 #msg{text-align:center;color:var(--mut);padding:30px 16px}
@@ -43,7 +44,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 </head>
 <body>
 <header>
-  <h1>📻 Türkiye Radyo <small>v1.4.1</small></h1>
+  <h1>📻 Türkiye Radyo <small>v1.5.0</small></h1>
   <div class="by">Created By E. ÇETİNKAYA</div>
   <input type="search" id="q" placeholder="Radyo ara…" autocomplete="off">
   <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="srt">A-Z sırala</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
@@ -84,7 +85,9 @@ async function fetchList(){
       const d=await r.json();
       let l=d.map(x=>({id:x.stationuuid,name:(x.name||'').trim(),url:x.url_resolved||x.url,logo:x.favicon,tags:(x.tags||'').toLowerCase(),city:x.state||'',codec:x.codec,bit:x.bitrate,hls:x.hls===1}))
            .filter(x=>x.name&&x.url&&x.url.startsWith('https'));
-      const seen=new Set();l=l.filter(x=>{const k=x.name.toLowerCase();if(seen.has(k))return false;seen.add(k);return true});
+      const best=new Map();
+      l.forEach(x=>{const k=x.name.toLowerCase();const o=best.get(k);if(!o||(x.bit||0)>(o.bit||0))best.set(k,x)});
+      l=[...new Set(l.map(x=>best.get(x.name.toLowerCase())))];
       if(l.length){ls.set('tr_cache',l);ls.set('tr_cache_time',Date.now());return l}
     }catch(e){}
   }
@@ -127,13 +130,15 @@ function render(){
     const inf=document.createElement('div');inf.className='info';
     inf.innerHTML='<div class="nm"></div><div class="sub"></div>';
     inf.firstChild.textContent=s.name;
-    inf.lastChild.textContent=[s.city,s.tags.split(',').slice(0,2).join(', '),s.bit?s.bit+' kbps':''].filter(Boolean).join(' · ');
+    inf.lastChild.textContent=[s.city,s.tags.split(',').slice(0,2).join(', ')].filter(Boolean).join(' · ')+' ';
+    const q=qual(s);if(q){const sp=document.createElement('span');sp.className='q';sp.textContent=q;inf.lastChild.appendChild(sp)}
     const f=document.createElement('button');f.className='fav'+(favs.includes(s.id)?' on':'');f.textContent=favs.includes(s.id)?'★':'☆';
     f.onclick=e=>{e.stopPropagation();toggleFav(s.id)};
     d.append(lg,inf,f);d.onclick=()=>setCur(s,true);frag.appendChild(d);
   });
   box.appendChild(frag);
 }
+function qual(s){return [s.bit?s.bit+' kbps':'',s.codec&&s.codec!=='UNKNOWN'?s.codec:''].filter(Boolean).join(' ')}
 function toggleFav(id){
   const added=!favs.includes(id);
   favs=added?[...favs,id]:favs.filter(x=>x!==id);ls.set('tr_favs',favs);
@@ -168,8 +173,8 @@ $('pp').onclick=()=>{if(!cur)return;if(au.paused){au.src||hls?au.play().catch(()
 function nat(){try{if(window.AndroidRadio)AndroidRadio.state(cur?cur.name:'',!au.paused)}catch(e){}}
 window.toggleRadio=()=>$('pp').click();
 au.addEventListener('playing',nat);au.addEventListener('pause',nat);
-au.onplaying=()=>{fails=0;$('pp').textContent='⏸';$('st').textContent='Çalıyor'};
-au.onpause=()=>{$('pp').textContent='▶';if($('st').textContent==='Çalıyor')$('st').textContent='Durdu'};
+au.onplaying=()=>{fails=0;$('pp').textContent='⏸';$('st').textContent='Çalıyor'+(cur&&qual(cur)?' · '+qual(cur):'')};
+au.onpause=()=>{$('pp').textContent='▶';if($('st').textContent.startsWith('Çalıyor'))$('st').textContent='Durdu'};
 au.onwaiting=()=>{$('st').textContent='Tamponlanıyor…'};
 let fails=0;
 function failNext(){

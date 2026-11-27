@@ -8,19 +8,50 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
+import android.media.MediaMetadata;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.IBinder;
 import android.os.PowerManager;
 
-/** Ekran kapanınca radyonun çalmaya devam etmesi için ön plan servisi + bildirimde oynat/durdur. */
+/** Arka planda çalma, medya bildirimi (kilit ekranı / ada) ve oynat-durdur kontrolü. */
 public class KeepAliveService extends Service {
     public static final String ACTION_TOGGLE = "tr.radyo.app.TOGGLE";
     private PowerManager.WakeLock wl;
+    private MediaSession session;
     private String name = "";
     private boolean playing = false;
     private boolean started = false;
 
     @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        session = new MediaSession(this, "TurkiyeRadyo");
+        session.setCallback(new MediaSession.Callback() {
+            @Override public void onPlay() { if (!playing) toggle(); }
+            @Override public void onPause() { if (playing) toggle(); }
+        });
+        session.setActive(true);
+    }
+
+    private void toggle() {
+        sendBroadcast(new Intent(ACTION_TOGGLE).setPackage(getPackageName()));
+    }
+
+    private void updateSession() {
+        session.setMetadata(new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, name.isEmpty() ? "Türkiye Radyo" : name)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Türkiye Radyo")
+                .build());
+        session.setPlaybackState(new PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE)
+                .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                        PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+                .build());
+    }
 
     private Notification build() {
         String ch = "radyo";
@@ -35,7 +66,16 @@ public class KeepAliveService extends Service {
         b.setContentTitle(name.isEmpty() ? "Türkiye Radyo" : name)
          .setContentText(playing ? "Çalıyor" : "Duraklatıldı")
          .setSmallIcon(android.R.drawable.ic_media_play)
-         .setContentIntent(pi).setOngoing(true).addAction(act);
+         .setContentIntent(pi).setOngoing(true).addAction(act)
+         .setCategory(Notification.CATEGORY_TRANSPORT)
+         .setVisibility(Notification.VISIBILITY_PUBLIC)
+         .setStyle(new Notification.MediaStyle()
+                 .setMediaSession(session.getSessionToken())
+                 .setShowActionsInCompactView(0));
+        // Android 16+ canlı bildirim (durum çubuğu / ada) isteği; eski sürümlerde yok sayılır.
+        Bundle ex = new Bundle();
+        ex.putBoolean("android.requestPromotedOngoing", true);
+        b.addExtras(ex);
         return b.build();
     }
 
@@ -48,6 +88,7 @@ public class KeepAliveService extends Service {
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(new NotificationChannel("radyo", "Radyo", NotificationManager.IMPORTANCE_LOW));
         }
+        updateSession();
         Notification n = build();
         if (!started) {
             if (Build.VERSION.SDK_INT >= 29) {
@@ -69,6 +110,7 @@ public class KeepAliveService extends Service {
 
     @Override public void onDestroy() {
         if (wl != null && wl.isHeld()) wl.release();
+        if (session != null) { session.setActive(false); session.release(); }
         super.onDestroy();
     }
 }
