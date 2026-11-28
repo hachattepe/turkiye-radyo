@@ -59,12 +59,28 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 .band b{width:58px;color:var(--tx);font-weight:500}
 .band input{flex:1;accent-color:var(--acc)}
 .band i{width:50px;text-align:right;font-style:normal;color:var(--tx)}
+.kbd{display:none}
+@media (min-width:900px){
+  body{padding-bottom:140px}
+  header{padding:14px max(24px,calc(50% - 560px)) 8px}
+  .tabs{flex-wrap:wrap;overflow:visible}
+  .tags{flex-wrap:wrap;overflow:visible}
+  #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px;padding:14px max(24px,calc(50% - 560px))}
+  .st{margin:0}.st:hover{background:var(--card2)}
+  #msg{grid-column:1/-1}
+  #bar{padding:12px max(24px,calc(50% - 560px)) 12px}
+  #now{max-width:720px}
+  .row{max-width:720px}
+  #set{background:rgba(0,0,0,.55)}
+  #panel{left:50%;right:auto;bottom:auto;top:4vh;transform:translateX(-50%);width:580px;max-height:92vh;border-radius:20px}
+  .kbd{display:block}
+}
 .btn2{border:0;background:var(--card2);color:var(--tx);border-radius:10px;padding:10px 14px;font-size:14px;margin:6px 6px 0 0;cursor:pointer}
 </style>
 </head>
 <body>
 <header>
-  <h1><span>📻 Türkiye Radyo <small>v1.6.0</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
+  <h1><span>📻 Türkiye Radyo <small>v1.7.0</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
   <div class="by">Created By E. ÇETİNKAYA</div>
   <input type="search" id="q" placeholder="Radyo ara…" autocomplete="off">
   <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="hq">💎 Yüksek kalite</button><button id="srt">A-Z sırala</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
@@ -100,8 +116,10 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
   <h3>ÇALMA</h3>
   <div class="opt"><span>Çalmayan radyoda otomatik sonrakine geç</span><label class="sw"><input type="checkbox" id="autoNext"><span></span></label></div>
   <div class="opt"><span>Uygulama açılınca son radyoyu çal</span><label class="sw"><input type="checkbox" id="autoPlay"><span></span></label></div>
+  <div class="kbd"><h3>KLAVYE KISAYOLLARI</h3>
+  <div class="note"><b>Boşluk</b> oynat/durdur · <b>← →</b> önceki/sonraki radyo · <b>↑ ↓</b> ses · <b>M</b> sessiz · <b>F</b> favori · <b>/</b> arama</div></div>
   <h3>HAKKINDA</h3>
-  <div class="note">Türkiye Radyo v1.6.0 · Created By E. ÇETİNKAYA</div>
+  <div class="note">Türkiye Radyo v1.7.0 · Created By E. ÇETİNKAYA</div>
   <button class="btn2" id="setReset">Tüm ayarları sıfırla</button>
 </div></div>
 
@@ -303,6 +321,27 @@ $('srt').onclick=()=>{sortAZ=!sortAZ;ls.set('tr_sort',sortAZ);$('srt').classList
 sortAZ=ls.get('tr_sort',false);$('srt').classList.toggle('on',sortAZ);
 $('rnd').onclick=()=>{if(!all.length)return;setCur(all[Math.floor(Math.random()*all.length)],true)};
 $('ref').onclick=()=>load(true);
+
+/* ---- Klavye kısayolları (bilgisayar) ---- */
+function stepStation(d){const l=[...document.querySelectorAll('.st')].map(e=>e.dataset.id);if(!cur||!l.length)return;let i=l.indexOf(cur.id);i=(i+d+l.length)%l.length;setCur(all.find(x=>x.id===l[i]),true)}
+let preMute=1;
+function setVol(v){v=Math.max(0,Math.min(1,v));$('vol').value=v;au.volume=v;ls.set('tr_vol',v)}
+document.addEventListener('keydown',e=>{
+  const t=e.target.tagName;
+  if(t==='INPUT'||t==='SELECT'||t==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey)return;
+  if($('set').classList.contains('open')){if(e.key==='Escape')$('set').classList.remove('open');return}
+  const blur=()=>{if(document.activeElement&&document.activeElement.tagName==='BUTTON')document.activeElement.blur()};
+  switch(e.key){
+    case ' ':e.preventDefault();blur();$('pp').click();break;
+    case 'ArrowRight':e.preventDefault();stepStation(1);break;
+    case 'ArrowLeft':e.preventDefault();stepStation(-1);break;
+    case 'ArrowUp':e.preventDefault();setVol(+$('vol').value+0.05);break;
+    case 'ArrowDown':e.preventDefault();setVol(+$('vol').value-0.05);break;
+    case 'm':case 'M':{const v=+$('vol').value;if(v>0){preMute=v;setVol(0)}else setVol(preMute||1);break}
+    case 'f':case 'F':if(cur)toggleFav(cur.id);break;
+    case '/':e.preventDefault();$('q').focus();break;
+  }
+});
 
 /* ---- Ayarlar ekranı ---- */
 (function(){
