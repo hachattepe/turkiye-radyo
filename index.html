@@ -80,7 +80,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 </head>
 <body>
 <header>
-  <h1><span>📻 Türkiye Radyo <small>v1.8.0</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
+  <h1><span>📻 Türkiye Radyo <small>v1.8.1</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
   <div class="by">Created By E. ÇETİNKAYA</div>
   <input type="search" id="q" placeholder="Radyo ara…" autocomplete="off">
   <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tPop">⭐ Popüler</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="hq">💎 Yüksek kalite</button><button id="srt">A-Z sırala</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
@@ -119,7 +119,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
   <div class="kbd"><h3>KLAVYE KISAYOLLARI</h3>
   <div class="note"><b>Boşluk</b> oynat/durdur · <b>← →</b> önceki/sonraki radyo · <b>↑ ↓</b> ses · <b>M</b> sessiz · <b>F</b> favori · <b>/</b> arama</div></div>
   <h3>HAKKINDA</h3>
-  <div class="note">Türkiye Radyo v1.8.0 · Created By E. ÇETİNKAYA</div>
+  <div class="note">Türkiye Radyo v1.8.1 · Created By E. ÇETİNKAYA</div>
   <button class="btn2" id="setReset">Tüm ayarları sıfırla</button>
 </div></div>
 
@@ -282,16 +282,16 @@ function connectEQ(a){
   try{if(srcNode)srcNode.disconnect()}catch(e){}
   srcNode=ctx.createMediaElementSource(a);srcNode.connect(eqNodes[0]);applyEQ();return true;
 }
-let triedCors=false,handledFor=null;
+let triedCors=false,handledFor=null,stallT=null;
 function newAudio(cors){
   if(au){au.onplaying=au.onpause=au.onwaiting=au.onerror=null;try{au.pause();au.removeAttribute('src');au.load()}catch(e){}au.remove()}
   const a=document.createElement('audio');a.preload='none';
   if(cors)a.crossOrigin='anonymous';
   a.volume=+$('vol').value;
   a.addEventListener('playing',nat);a.addEventListener('pause',nat);
-  a.onplaying=()=>{fails=0;$('pp').textContent='⏸';$('st').textContent='Çalıyor'+(cur&&qual(cur)?' · '+qual(cur):'')+(triedCors?' · EQ':'')};
-  a.onpause=()=>{$('pp').textContent='▶';if($('st').textContent.startsWith('Çalıyor'))$('st').textContent='Durdu'};
-  a.onwaiting=()=>{$('st').textContent='Tamponlanıyor…'};
+  a.onplaying=()=>{clearTimeout(stallT);fails=0;$('pp').textContent='⏸';$('st').textContent='Çalıyor'+(cur&&qual(cur)?' · '+qual(cur):'')+(triedCors?' · EQ':'')};
+  a.onpause=()=>{clearTimeout(stallT);$('pp').textContent='▶';if($('st').textContent.startsWith('Çalıyor'))$('st').textContent='Durdu'};
+  a.onwaiting=()=>{$('st').textContent='Tamponlanıyor…';clearTimeout(stallT);const me=a;stallT=setTimeout(()=>{if(me===au&&!au.paused&&au.readyState<3&&cur){$('st').textContent='Yeniden bağlanıyor…';start()}},10000)};
   a.onerror=onAudioError;
   document.body.appendChild(a);au=a;triedCors=!!cors;
   if(cors&&!connectEQ(a)){triedCors=false;a.removeAttribute('crossorigin')}

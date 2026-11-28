@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
         }
         web = new WebView(this);
         setContentView(web);
+        if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);

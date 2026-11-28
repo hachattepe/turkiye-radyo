@@ -14,12 +14,14 @@ import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.net.wifi.WifiManager;
 import android.os.PowerManager;
 
 /** Arka planda çalma, medya bildirimi (kilit ekranı / ada) ve oynat-durdur kontrolü. */
 public class KeepAliveService extends Service {
     public static final String ACTION_TOGGLE = "tr.radyo.app.TOGGLE";
     private PowerManager.WakeLock wl;
+    private WifiManager.WifiLock wifiLock;
     private MediaSession session;
     private String name = "";
     private boolean playing = false;
@@ -89,6 +91,7 @@ public class KeepAliveService extends Service {
             nm.createNotificationChannel(new NotificationChannel("radyo", "Radyo", NotificationManager.IMPORTANCE_LOW));
         }
         updateSession();
+        setWifiLock(playing);
         Notification n = build();
         if (!started) {
             if (Build.VERSION.SDK_INT >= 29) {
@@ -108,7 +111,23 @@ public class KeepAliveService extends Service {
         return START_STICKY;
     }
 
+    /** Çalarken Wi-Fi'nin güç tasarrufuna girip yayını kesmesini (cızırtı/kopma) önler. */
+    private void setWifiLock(boolean on) {
+        try {
+            if (wifiLock == null) {
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+                if (wm == null) return;
+                int mode = Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                wifiLock = wm.createWifiLock(mode, "radyo:wifi");
+                wifiLock.setReferenceCounted(false);
+            }
+            if (on && !wifiLock.isHeld()) wifiLock.acquire();
+            else if (!on && wifiLock.isHeld()) wifiLock.release();
+        } catch (Exception ignored) { }
+    }
+
     @Override public void onDestroy() {
+        setWifiLock(false);
         if (wl != null && wl.isHeld()) wl.release();
         if (session != null) { session.setActive(false); session.release(); }
         super.onDestroy();
