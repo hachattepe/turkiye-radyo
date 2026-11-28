@@ -30,6 +30,10 @@ public class MainActivity extends Activity {
             try { startService(i); } catch (Exception ignored) { }
         }
         @JavascriptInterface public void play(String url, boolean hls) { RadioPlayer.play(MainActivity.this, url, hls); }
+        @JavascriptInterface public void track(String title) {
+            Intent i = new Intent(MainActivity.this, KeepAliveService.class).putExtra("title", title == null ? "" : title);
+            try { startService(i); } catch (Exception ignored) { }
+        }
         @JavascriptInterface public void pause() { RadioPlayer.pause(); }
         @JavascriptInterface public void resume() { RadioPlayer.resume(); }
         @JavascriptInterface public void stop() { RadioPlayer.stop(); }

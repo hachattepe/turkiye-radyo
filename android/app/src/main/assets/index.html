@@ -40,6 +40,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 .row input[type=range]{flex:1;accent-color:var(--acc)}
 .row select{background:var(--card);color:var(--tx);border:0;border-radius:8px;padding:6px}
 #st{color:var(--acc)}
+#nTitle{color:#cfd6e6}
 .gear{background:none;border:0;font-size:24px;color:var(--tx);cursor:pointer;padding:0 4px}
 #set{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:none}
 #set.open{display:block}
@@ -80,7 +81,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 </head>
 <body>
 <header>
-  <h1><span>📻 Türkiye Radyo <small>v1.9.0</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
+  <h1><span>📻 Türkiye Radyo <small>v1.10.0</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
   <div class="by">Created By E. ÇETİNKAYA</div>
   <input type="search" id="q" placeholder="Radyo ara…" autocomplete="off">
   <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tPop">⭐ Popüler</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="hq">💎 Yüksek kalite</button><button id="srt">A-Z sırala</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
@@ -93,7 +94,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 <div id="bar">
   <div id="now">
     <div class="logo" id="nLogo">📻</div>
-    <div class="info"><div class="nm" id="nName">Bir radyo seçin</div><div class="sub" id="nSub"><span id="st"></span></div></div>
+    <div class="info"><div class="nm" id="nName">Bir radyo seçin</div><div class="sub" id="nSub"><span id="st"></span></div><div class="sub" id="nTitle"></div></div>
     <button id="pp">▶</button>
   </div>
   <div class="row">
@@ -118,8 +119,13 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
   <div class="opt"><span>Uygulama açılınca son radyoyu çal</span><label class="sw"><input type="checkbox" id="autoPlay"><span></span></label></div>
   <div class="kbd"><h3>KLAVYE KISAYOLLARI</h3>
   <div class="note"><b>Boşluk</b> oynat/durdur · <b>← →</b> önceki/sonraki radyo · <b>↑ ↓</b> ses · <b>M</b> sessiz · <b>F</b> favori · <b>/</b> arama</div></div>
+  <h3>YEDEK / AKTARMA</h3>
+  <div class="note">Favorilerinizi ve ayarlarınızı telefon ile bilgisayar arasında taşımak için kod oluşturun; diğer cihazda yapıştırıp içe aktarın.</div>
+  <textarea id="bk" rows="3" placeholder="Yedek kodu burada görünür veya buraya yapıştırın" style="width:100%;margin-top:8px;border-radius:10px;border:0;background:var(--card);color:var(--tx);padding:10px;font-size:12px"></textarea>
+  <button class="btn2" id="bkMake">Kod oluştur ve kopyala</button><button class="btn2" id="bkLoad">Kodu içe aktar</button>
+  <div class="note" id="bkMsg"></div>
   <h3>HAKKINDA</h3>
-  <div class="note">Türkiye Radyo v1.9.0 · Created By E. ÇETİNKAYA</div>
+  <div class="note">Türkiye Radyo v1.10.0 · Created By E. ÇETİNKAYA</div>
   <button class="btn2" id="setReset">Tüm ayarları sıfırla</button>
 </div></div>
 
@@ -250,7 +256,7 @@ let recent=ls.get('tr_recent',[]);
 function addRecent(id){recent=[id,...recent.filter(x=>x!==id)].slice(0,20);ls.set('tr_recent',recent)}
 function setCur(s,play){
   cur=s;ls.set('tr_last',s.id);if(play)addRecent(s.id);
-  $('nName').textContent=s.name;nat();$('st').textContent='';
+  $('nName').textContent=s.name;nat();$('st').textContent='';$('nTitle').textContent='';
   $('nSub').firstChild&&0;
   $('nLogo').textContent='📻';
   document.querySelectorAll('.st').forEach(e=>e.classList.toggle('cur',e.dataset.id===s.id));
@@ -343,6 +349,7 @@ window.nativeEvent=(ev,msg)=>{
   if(ev==='buffering'){nstate='buffering';$('pp').textContent='⏸';$('st').textContent='Tamponlanıyor…'}
   else if(ev==='playing'){nstate='playing';fails=0;$('pp').textContent='⏸';$('st').textContent='Çalıyor'+(cur&&qual(cur)?' · '+qual(cur):'')+(S.eq?' · EQ':'');nat()}
   else if(ev==='paused'){nstate='paused';$('pp').textContent='▶';if($('st').textContent.startsWith('Çalıyor'))$('st').textContent='Durdu';nat()}
+  else if(ev==='title'){$('nTitle').textContent=msg?'♪ '+msg:'';try{AndroidRadio.track(msg)}catch(e){}}
   else if(ev==='error'){nstate='error';$('pp').textContent='▶';failNext()}
 };
 let fails=0;
@@ -430,6 +437,25 @@ document.addEventListener('keydown',e=>{
   $('hq').onclick=()=>{S.hq=!S.hq;saveS();sync();render()};
   $('setReset').onclick=()=>{S=Object.assign({},DEF);saveS();sync();applyEQ();render();restartIfPlaying()};
   if(NATIVE){$('eqNote').textContent='Bu uygulamada ekolayzır tüm radyolarda çalışır.';$('noeqClr').style.display='none'}
+  const bmsg=t=>{$('bkMsg').textContent=t};
+  $('bkMake').onclick=()=>{
+    const o={v:1,favs,recent,set:S,popx:ls.get('tr_popx',[])};
+    const code=btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+    $('bk').value=code;$('bk').focus();$('bk').select();
+    try{navigator.clipboard.writeText(code).then(()=>bmsg('Kod kopyalandı ✓ Diğer cihazda yapıştırıp içe aktarın.'),()=>bmsg('Kod hazır. Seçip kopyalayın.'))}catch(e){bmsg('Kod hazır. Seçip kopyalayın.')}
+  };
+  $('bkLoad').onclick=()=>{
+    try{
+      const o=JSON.parse(decodeURIComponent(escape(atob($('bk').value.trim()))));
+      if(!o||o.v!==1)throw new Error('v');
+      (o.popx||[]).forEach(x=>{if(x&&x.id&&!all.some(y=>y.id===x.id))all.push(x)});
+      ls.set('tr_popx',[...(ls.get('tr_popx',[])),...(o.popx||[]).filter(x=>x&&x.id&&!ls.get('tr_popx',[]).some(y=>y.id===x.id))]);
+      favs=[...new Set([...favs,...(o.favs||[])])];ls.set('tr_favs',favs);
+      recent=[...new Set([...(o.recent||[]),...recent])].slice(0,20);ls.set('tr_recent',recent);
+      S=Object.assign({},DEF,o.set||{});saveS();sync();applyEQ();render();
+      bmsg('İçe aktarıldı ✓ ('+favs.length+' favori)');
+    }catch(e){bmsg('Kod geçersiz. Tam kodu yapıştırdığınızdan emin olun.')}
+  };
   sync();
 })();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});

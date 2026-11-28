@@ -24,6 +24,7 @@ public class KeepAliveService extends Service {
     private WifiManager.WifiLock wifiLock;
     private MediaSession session;
     private String name = "";
+    private String title = "";
     private boolean playing = false;
     private boolean started = false;
 
@@ -46,7 +47,7 @@ public class KeepAliveService extends Service {
     private void updateSession() {
         session.setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, name.isEmpty() ? "Türkiye Radyo" : name)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Türkiye Radyo")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, title.isEmpty() ? "Türkiye Radyo" : title)
                 .build());
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE)
@@ -66,7 +67,7 @@ public class KeepAliveService extends Service {
         Notification.Action act = new Notification.Action.Builder(
                 Icon.createWithResource(this, icon), playing ? "Durdur" : "Oynat", tp).build();
         b.setContentTitle(name.isEmpty() ? "Türkiye Radyo" : name)
-         .setContentText(playing ? "Çalıyor" : "Duraklatıldı")
+         .setContentText(playing ? (title.isEmpty() ? "Çalıyor" : title) : "Duraklatıldı")
          .setSmallIcon(android.R.drawable.ic_media_play)
          .setContentIntent(pi).setOngoing(true).addAction(act)
          .setCategory(Notification.CATEGORY_TRANSPORT)
@@ -85,6 +86,9 @@ public class KeepAliveService extends Service {
         if (intent != null && intent.hasExtra("playing")) {
             name = intent.getStringExtra("name") == null ? "" : intent.getStringExtra("name");
             playing = intent.getBooleanExtra("playing", false);
+        }
+        if (intent != null && intent.hasExtra("title")) {
+            title = intent.getStringExtra("title") == null ? "" : intent.getStringExtra("title");
         }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) {

@@ -55,6 +55,10 @@ public final class RadioPlayer {
             }
             @Override public void onPlayerError(PlaybackException e) { fire("error", e.getErrorCodeName()); }
             @Override public void onAudioSessionIdChanged(int id) { setupEq(id); }
+            @Override public void onMediaMetadataChanged(androidx.media3.common.MediaMetadata md) {
+                CharSequence t = md.title;
+                fire("title", t == null ? "" : t.toString());
+            }
         });
         setupEq(player.getAudioSessionId());
     }
