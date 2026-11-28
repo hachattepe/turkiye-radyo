@@ -80,10 +80,10 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 </head>
 <body>
 <header>
-  <h1><span>📻 Türkiye Radyo <small>v1.7.0</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
+  <h1><span>📻 Türkiye Radyo <small>v1.8.0</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
   <div class="by">Created By E. ÇETİNKAYA</div>
   <input type="search" id="q" placeholder="Radyo ara…" autocomplete="off">
-  <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="hq">💎 Yüksek kalite</button><button id="srt">A-Z sırala</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
+  <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tPop">⭐ Popüler</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="hq">💎 Yüksek kalite</button><button id="srt">A-Z sırala</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
   <div class="sub" id="upd" style="margin-top:4px"></div>
   <div class="tags" id="tags"></div>
 </header>
@@ -119,7 +119,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
   <div class="kbd"><h3>KLAVYE KISAYOLLARI</h3>
   <div class="note"><b>Boşluk</b> oynat/durdur · <b>← →</b> önceki/sonraki radyo · <b>↑ ↓</b> ses · <b>M</b> sessiz · <b>F</b> favori · <b>/</b> arama</div></div>
   <h3>HAKKINDA</h3>
-  <div class="note">Türkiye Radyo v1.7.0 · Created By E. ÇETİNKAYA</div>
+  <div class="note">Türkiye Radyo v1.8.0 · Created By E. ÇETİNKAYA</div>
   <button class="btn2" id="setReset">Tüm ayarları sıfırla</button>
 </div></div>
 
@@ -136,18 +136,21 @@ let S=Object.assign({},DEF,ls.get('tr_set',{}));
 function saveS(){ls.set('tr_set',S)}
 const TAGS=['pop','türk pop','haber','arabesk','türkü','rock','klasik','slow','dini','spor','dance','rap','caz'];
 
+function mapSt(x){return {id:x.stationuuid,name:(x.name||'').trim(),url:x.url_resolved||x.url,logo:x.favicon,tags:(x.tags||'').toLowerCase(),city:x.state||'',codec:x.codec,bit:x.bitrate,hls:x.hls===1}}
+function okSt(x){return x.name&&x.url&&x.url.startsWith('https')}
+function withExtras(l){const ex=ls.get('tr_popx',[]);const ids=new Set(l.map(x=>x.id));ex.forEach(x=>{if(!ids.has(x.id))l.push(x)});return l}
+async function apiGet(path){for(const sv of SERVERS){try{const r=await fetch(sv+path);if(r.ok)return await r.json()}catch(e){}}return null}
 async function fetchList(){
   for(const s of SERVERS){
     try{
       const r=await fetch(s+'/json/stations/search?countrycode=TR&hidebroken=true&order=clickcount&reverse=true&limit=600');
       if(!r.ok)continue;
       const d=await r.json();
-      let l=d.map(x=>({id:x.stationuuid,name:(x.name||'').trim(),url:x.url_resolved||x.url,logo:x.favicon,tags:(x.tags||'').toLowerCase(),city:x.state||'',codec:x.codec,bit:x.bitrate,hls:x.hls===1}))
-           .filter(x=>x.name&&x.url&&x.url.startsWith('https'));
+      let l=d.map(mapSt).filter(okSt);
       const best=new Map();
       l.forEach(x=>{const k=x.name.toLowerCase();const o=best.get(k);if(!o||(x.bit||0)>(o.bit||0))best.set(k,x)});
       l=[...new Set(l.map(x=>best.get(x.name.toLowerCase())))];
-      if(l.length){ls.set('tr_cache',l);ls.set('tr_cache_time',Date.now());return l}
+      if(l.length){l=withExtras(l);ls.set('tr_cache',l);ls.set('tr_cache_time',Date.now());return l}
     }catch(e){}
   }
   return null;
@@ -155,7 +158,7 @@ async function fetchList(){
 function stamp(){const t=ls.get('tr_cache_time',0);$('upd').textContent=t?'Liste: '+new Date(t).toLocaleDateString('tr-TR'):''}
 async function load(manual){
   const cache=ls.get('tr_cache',null);
-  if(cache&&cache.length&&!manual){all=cache;done();stamp()}
+  if(cache&&cache.length&&!manual){all=withExtras(cache);done();stamp()}
   else{$('msg').style.display='block';$('msg').textContent='Radyolar yükleniyor…'}
   $('ref').disabled=true;$('ref').textContent='⟳ Güncelleniyor…';
   const l=await fetchList();
@@ -163,6 +166,38 @@ async function load(manual){
   if(l){const first=!all.length;all=l;if(first||manual){done()}else{buildTags();render()}stamp()}
   else if(!all.length){$('msg').innerHTML='Radyo listesi alınamadı ve cihazda kayıtlı liste yok. İnternet bağlantınızı kontrol edin.<br><button onclick="location.reload()">Tekrar dene</button>'}
   else if(manual){$('upd').textContent='Güncellenemedi (çevrimdışı liste)'}
+}
+/* ---- Popüler radyolar: RTÜK, RİAK, TRT ve yayın platformu verilerine göre derlenmiş sıralama ---- */
+const POP=[
+ ['Kral FM',['kralfm','kral']],['TRT FM',['trtfm']],['Power Türk',['powerturk','powerturkfm']],['Slow Türk',['slowturk','slowturkfm']],
+ ['Süper FM',['superfm','super']],['Best FM',['bestfm']],['Kral Pop',['kralpop','kralpopfm','kralpopradyo']],['Power FM',['powerfm']],
+ ['Joy Türk',['joyturk','joyturkfm']],['Radyo Fenomen',['radyofenomen','fenomen','fenomenfm']],
+ ['Number One',['numberone','number1','numberoneturk','number1turk','numberonefm','number1fm']],['Radyo D',['radyod','radyodfm']],
+ ['Alem FM',['alemfm']],['Metro FM',['metrofm']],['Virgin Radio',['virginradio','virginradioturkiye','virginfm']],
+ ['TRT Radyo 1',['trtradyo1','trtradyo1fm']],['Show Radyo',['showradyo','showradyofm']],['Radyo 7',['radyo7','radyo7fm']],
+ ['Kafa Radyo',['kafaradyo','kafaradyofm']],['Radyo Alaturka',['radyoalaturka','alaturka']]];
+function norm(t){return (t||'').toLocaleLowerCase('tr').replace(/ç/g,'c').replace(/ğ/g,'g').replace(/ı/g,'i').replace(/ö/g,'o').replace(/ş/g,'s').replace(/ü/g,'u').replace(/[^a-z0-9]/g,'')}
+function pickPop(keys,list){
+  const c=list.filter(x=>keys.includes(norm(x.name)));
+  c.sort((a,b)=>(b.bit||0)-(a.bit||0));
+  return c[0];
+}
+function popList(){return POP.map(e=>pickPop(e[1],all)).filter(Boolean)}
+let popBusy=false;
+async function ensurePopular(){
+  if(popBusy)return;popBusy=true;
+  try{
+    const missing=POP.filter(e=>!pickPop(e[1],all));
+    const extras=ls.get('tr_popx',[]);let added=false;
+    await Promise.all(missing.map(async e=>{
+      const d=await apiGet('/json/stations/search?name='+encodeURIComponent(e[0])+'&countrycode=TR&hidebroken=true&order=clickcount&reverse=true&limit=15');
+      if(!d)return;
+      const f=pickPop(e[1],d.map(mapSt).filter(okSt));
+      if(f&&!all.some(x=>x.id===f.id)){all.push(f);extras.push(f);added=true}
+    }));
+    if(added)ls.set('tr_popx',extras);
+  }finally{popBusy=false}
+  if(view==='pop')render();
 }
 let autoDone=false;
 function done(note){$('msg').style.display='none';buildTags();render();const l=ls.get('tr_last',null);if(l){const s=all.find(x=>x.id===l);if(s){const go=S.autoPlay&&!autoDone;autoDone=true;setCur(s,go)}}}
@@ -175,22 +210,24 @@ function render(){
   const q=$('q').value.trim().toLocaleLowerCase('tr');
   let items=all;
   if(view==='fav')items=items.filter(x=>favs.includes(x.id));
+  if(view==='pop')items=popList();
   if(view==='rec')items=recent.map(id=>all.find(x=>x.id===id)).filter(Boolean);
   if(S.hq&&view==='all')items=items.filter(x=>(x.bit||0)>=S.hqMin);
   if(tag)items=items.filter(x=>x.tags.includes(tag));
   if(q)items=items.filter(x=>(x.name+' '+x.tags+' '+x.city).toLocaleLowerCase('tr').includes(q));
-  if(sortAZ&&view!=='rec')items=[...items].sort((a,b)=>a.name.localeCompare(b.name,'tr'));
+  if(sortAZ&&view!=='rec'&&view!=='pop')items=[...items].sort((a,b)=>a.name.localeCompare(b.name,'tr'));
   const box=$('list');box.innerHTML='';
-  if(!items.length){$('msg').style.display='block';$('msg').textContent=view==='fav'?'Henüz favori yok. ☆ ile ekleyin.':view==='rec'?'Henüz dinlenen radyo yok.':S.hq?'Bu kalite sınırında radyo bulunamadı. Ayarlardan sınırı düşürebilirsiniz.':'Sonuç bulunamadı.';return}
+  if(!items.length){$('msg').style.display='block';$('msg').textContent=view==='fav'?'Henüz favori yok. ☆ ile ekleyin.':view==='pop'?'Popüler radyolar aranıyor…':view==='rec'?'Henüz dinlenen radyo yok.':S.hq?'Bu kalite sınırında radyo bulunamadı. Ayarlardan sınırı düşürebilirsiniz.':'Sonuç bulunamadı.';return}
   $('msg').style.display='none';
   const frag=document.createDocumentFragment();
-  items.slice(0,300).forEach(s=>{
+  if(view==='pop'){const n=document.createElement('div');n.className='note';n.style.gridColumn='1/-1';n.textContent='Sıralama; RTÜK, RİAK ve TRT dinleme araştırmaları ile yayın platformlarının verilerine göre derlenmiştir. Yayın adresi bulunamayan radyolar gösterilmez.';frag.appendChild(n)}
+  items.slice(0,300).forEach((s,idx)=>{
     const d=document.createElement('div');d.className='st'+(cur&&cur.id===s.id?' cur':'');d.dataset.id=s.id;
     const lg=document.createElement('div');lg.className='logo';lg.textContent=s.name[0]||'📻';
     if(s.logo&&s.logo.startsWith('https')){const im=new Image();im.className='logo';im.loading='lazy';im.src=s.logo;im.onload=()=>{lg.replaceWith(im)};}
     const inf=document.createElement('div');inf.className='info';
     inf.innerHTML='<div class="nm"></div><div class="sub"></div>';
-    inf.firstChild.textContent=s.name;
+    inf.firstChild.textContent=(view==='pop'?(idx+1)+'. ':'')+s.name;
     inf.lastChild.textContent=[s.city,s.tags.split(',').slice(0,2).join(', ')].filter(Boolean).join(' · ')+' ';
     const q=qual(s);if(q){const sp=document.createElement('span');sp.className='q';sp.textContent=q;inf.lastChild.appendChild(sp)}
     const f=document.createElement('button');f.className='fav'+(favs.includes(s.id)?' on':'');f.textContent=favs.includes(s.id)?'★':'☆';
@@ -313,8 +350,9 @@ $('vol').value=ls.get('tr_vol',1);au.volume=+$('vol').value;
 $('vol').oninput=e=>{au.volume=+e.target.value;ls.set('tr_vol',au.volume)};
 $('sleep').onchange=e=>{clearTimeout(sleepT);const m=+e.target.value;if(m)sleepT=setTimeout(()=>{au.pause();$('sleep').value='0'},m*60000)};
 $('q').oninput=render;
-function setView(v){view=v;[['all','tAll'],['fav','tFav'],['rec','tRec']].forEach(([k,id])=>$(id).classList.toggle('on',k===v));render()}
+function setView(v){view=v;[['all','tAll'],['pop','tPop'],['fav','tFav'],['rec','tRec']].forEach(([k,id])=>$(id).classList.toggle('on',k===v));render()}
 $('tAll').onclick=()=>setView('all');
+$('tPop').onclick=()=>{setView('pop');ensurePopular()};
 $('tFav').onclick=()=>setView('fav');
 $('tRec').onclick=()=>setView('rec');
 $('srt').onclick=()=>{sortAZ=!sortAZ;ls.set('tr_sort',sortAZ);$('srt').classList.toggle('on',sortAZ);render()};
