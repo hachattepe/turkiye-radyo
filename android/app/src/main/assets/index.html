@@ -80,7 +80,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 </head>
 <body>
 <header>
-  <h1><span>📻 Türkiye Radyo <small>v1.8.1</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
+  <h1><span>📻 Türkiye Radyo <small>v1.9.0</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
   <div class="by">Created By E. ÇETİNKAYA</div>
   <input type="search" id="q" placeholder="Radyo ara…" autocomplete="off">
   <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tPop">⭐ Popüler</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="hq">💎 Yüksek kalite</button><button id="srt">A-Z sırala</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
@@ -108,7 +108,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
   <div class="opt"><span>Ekolayzırı aç</span><label class="sw"><input type="checkbox" id="eqOn"><span></span></label></div>
   <div class="opt"><span>Hazır ayar</span><select id="eqPre"></select></div>
   <div id="bands"></div>
-  <div class="note">Bazı radyolar teknik olarak ekolayzıra izin vermez. Böyle bir radyo açılırsa normal çalar ve bu otomatik hatırlanır.</div>
+  <div class="note" id="eqNote">Bazı radyolar teknik olarak ekolayzıra izin vermez. Böyle bir radyo açılırsa normal çalar ve bu otomatik hatırlanır.</div>
   <button class="btn2" id="noeqClr">Uyumsuz radyo listesini sıfırla</button>
   <h3>YÜKSEK KALİTE FİLTRESİ</h3>
   <div class="opt"><span>Alt sınır</span><select id="hqMin"><option value="128">128 kbps ve üzeri</option><option value="192">192 kbps ve üzeri</option><option value="256">256 kbps ve üzeri</option><option value="320">320 kbps</option></select></div>
@@ -119,7 +119,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
   <div class="kbd"><h3>KLAVYE KISAYOLLARI</h3>
   <div class="note"><b>Boşluk</b> oynat/durdur · <b>← →</b> önceki/sonraki radyo · <b>↑ ↓</b> ses · <b>M</b> sessiz · <b>F</b> favori · <b>/</b> arama</div></div>
   <h3>HAKKINDA</h3>
-  <div class="note">Türkiye Radyo v1.8.1 · Created By E. ÇETİNKAYA</div>
+  <div class="note">Türkiye Radyo v1.9.0 · Created By E. ÇETİNKAYA</div>
   <button class="btn2" id="setReset">Tüm ayarları sıfırla</button>
 </div></div>
 
@@ -128,6 +128,8 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 (function(){
 const SERVERS=["https://de1.api.radio-browser.info","https://nl1.api.radio-browser.info","https://at1.api.radio-browser.info","https://fi1.api.radio-browser.info"];
 const $=id=>document.getElementById(id);let au=$('au');
+const NATIVE=!!(window.AndroidRadio&&typeof window.AndroidRadio.play==='function');let nstate='idle';
+function isPlaying(){return NATIVE?nstate==='playing':!au.paused}
 let sortAZ=false,all=[],view='all',tag='',cur=null,hls=null,sleepT=null;
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let favs=ls.get('tr_favs',[]);
@@ -200,7 +202,7 @@ async function ensurePopular(){
   if(view==='pop')render();
 }
 let autoDone=false;
-function done(note){$('msg').style.display='none';buildTags();render();const l=ls.get('tr_last',null);if(l){const s=all.find(x=>x.id===l);if(s){const go=S.autoPlay&&!autoDone;autoDone=true;setCur(s,go)}}}
+function done(note){$('msg').style.display='none';buildTags();render();const l=ls.get('tr_last',null);if(l){const s=all.find(x=>x.id===l);if(s&&!cur){const go=S.autoPlay&&!autoDone;autoDone=true;setCur(s,go)}}}
 
 function buildTags(){
   const el=$('tags');el.innerHTML='';
@@ -256,8 +258,9 @@ function setCur(s,play){
   if(play)start(); else{stopStream()}
 }
 function killHls(){if(hls){hls.destroy();hls=null}}
-function stopStream(){killHls();au.pause();au.removeAttribute('src');au.load();$('pp').textContent='▶'}
-function nat(){try{if(window.AndroidRadio)AndroidRadio.state(cur?cur.name:'',!au.paused)}catch(e){}}
+function stopStream(){if(NATIVE){try{AndroidRadio.stop()}catch(e){}nstate='idle';$('pp').textContent='▶';return}killHls();au.pause();au.removeAttribute('src');au.load();$('pp').textContent='▶'}
+function nat(){try{if(window.AndroidRadio)AndroidRadio.state(cur?cur.name:'',isPlaying())}catch(e){}}
+function nativeEq(){if(NATIVE)try{AndroidRadio.setEq(!!S.eq,S.bands.join(','))}catch(e){}}
 window.toggleRadio=()=>$('pp').click();
 
 /* ---- Ekolayzır (Web Audio) ---- */
@@ -276,7 +279,7 @@ function ensureCtx(){
   if(ctx.state==='suspended')ctx.resume().catch(()=>{});
   return true;
 }
-function applyEQ(){eqNodes.forEach((n,i)=>{n.gain.value=S.bands[i]||0})}
+function applyEQ(){eqNodes.forEach((n,i)=>{n.gain.value=S.bands[i]||0});nativeEq()}
 function connectEQ(a){
   if(!ensureCtx())return false;
   try{if(srcNode)srcNode.disconnect()}catch(e){}
@@ -306,8 +309,15 @@ function onAudioError(){
   }
   failNext();
 }
+function nativeStart(){
+  killHls();nstate='buffering';$('st').textContent='Bağlanıyor…';
+  try{AndroidRadio.setVolume(+$('vol').value)}catch(e){}
+  nativeEq();
+  AndroidRadio.play(cur.url,!!(cur.hls||/\.m3u8(\?|$)/i.test(cur.url)));
+}
 function start(){
   if(!cur)return;
+  if(NATIVE){nativeStart();return}
   killHls();
   const AC=window.AudioContext||window.webkitAudioContext;
   begin(!!(S.eq&&AC&&!noEQ.has(cur.id)));
@@ -325,8 +335,15 @@ function begin(cors){
 }
 $('pp').onclick=()=>{
   if(!cur)return;
+  if(NATIVE){if(nstate==='playing'||nstate==='buffering')AndroidRadio.pause();else if(nstate==='paused')AndroidRadio.resume();else start();return}
   if(ctx&&ctx.state==='suspended')ctx.resume().catch(()=>{});
   if(au.paused){au.src||hls?au.play().catch(()=>start()):start()}else au.pause();
+};
+window.nativeEvent=(ev,msg)=>{
+  if(ev==='buffering'){nstate='buffering';$('pp').textContent='⏸';$('st').textContent='Tamponlanıyor…'}
+  else if(ev==='playing'){nstate='playing';fails=0;$('pp').textContent='⏸';$('st').textContent='Çalıyor'+(cur&&qual(cur)?' · '+qual(cur):'')+(S.eq?' · EQ':'');nat()}
+  else if(ev==='paused'){nstate='paused';$('pp').textContent='▶';if($('st').textContent.startsWith('Çalıyor'))$('st').textContent='Durdu';nat()}
+  else if(ev==='error'){nstate='error';$('pp').textContent='▶';failNext()}
 };
 let fails=0;
 function failNext(){
@@ -347,8 +364,8 @@ if('mediaSession' in navigator){
   navigator.mediaSession.setActionHandler('previoustrack',()=>step(-1));
 }
 $('vol').value=ls.get('tr_vol',1);au.volume=+$('vol').value;
-$('vol').oninput=e=>{au.volume=+e.target.value;ls.set('tr_vol',au.volume)};
-$('sleep').onchange=e=>{clearTimeout(sleepT);const m=+e.target.value;if(m)sleepT=setTimeout(()=>{au.pause();$('sleep').value='0'},m*60000)};
+$('vol').oninput=e=>{au.volume=+e.target.value;ls.set('tr_vol',au.volume);if(NATIVE)try{AndroidRadio.setVolume(au.volume)}catch(x){}};
+$('sleep').onchange=e=>{clearTimeout(sleepT);const m=+e.target.value;if(m)sleepT=setTimeout(()=>{if(NATIVE)AndroidRadio.pause();else au.pause();$('sleep').value='0'},m*60000)};
 $('q').oninput=render;
 function setView(v){view=v;[['all','tAll'],['pop','tPop'],['fav','tFav'],['rec','tRec']].forEach(([k,id])=>$(id).classList.toggle('on',k===v));render()}
 $('tAll').onclick=()=>setView('all');
@@ -363,7 +380,7 @@ $('ref').onclick=()=>load(true);
 /* ---- Klavye kısayolları (bilgisayar) ---- */
 function stepStation(d){const l=[...document.querySelectorAll('.st')].map(e=>e.dataset.id);if(!cur||!l.length)return;let i=l.indexOf(cur.id);i=(i+d+l.length)%l.length;setCur(all.find(x=>x.id===l[i]),true)}
 let preMute=1;
-function setVol(v){v=Math.max(0,Math.min(1,v));$('vol').value=v;au.volume=v;ls.set('tr_vol',v)}
+function setVol(v){v=Math.max(0,Math.min(1,v));$('vol').value=v;au.volume=v;ls.set('tr_vol',v);if(NATIVE)try{AndroidRadio.setVolume(v)}catch(e){}}
 document.addEventListener('keydown',e=>{
   const t=e.target.tagName;
   if(t==='INPUT'||t==='SELECT'||t==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -400,7 +417,7 @@ document.addEventListener('keydown',e=>{
     $('hqMin').value=S.hqMin;$('autoNext').checked=S.autoNext;$('autoPlay').checked=S.autoPlay;
     $('hq').classList.toggle('on',S.hq);$('hq').textContent='💎 Yüksek kalite ('+S.hqMin+'+)';
   }
-  function restartIfPlaying(){if(cur&&au&&!au.paused)start()}
+  function restartIfPlaying(){if(NATIVE){nativeEq();return}if(cur&&au&&!au.paused)start()}
   $('gear').onclick=()=>{sync();$('set').classList.add('open')};
   $('setX').onclick=()=>$('set').classList.remove('open');
   $('set').onclick=e=>{if(e.target===$('set'))$('set').classList.remove('open')};
@@ -412,6 +429,7 @@ document.addEventListener('keydown',e=>{
   $('autoPlay').onchange=e=>{S.autoPlay=e.target.checked;saveS()};
   $('hq').onclick=()=>{S.hq=!S.hq;saveS();sync();render()};
   $('setReset').onclick=()=>{S=Object.assign({},DEF);saveS();sync();applyEQ();render();restartIfPlaying()};
+  if(NATIVE){$('eqNote').textContent='Bu uygulamada ekolayzır tüm radyolarda çalışır.';$('noeqClr').style.display='none'}
   sync();
 })();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});

@@ -29,6 +29,12 @@ public class MainActivity extends Activity {
                     .putExtra("name", name).putExtra("playing", playing);
             try { startService(i); } catch (Exception ignored) { }
         }
+        @JavascriptInterface public void play(String url, boolean hls) { RadioPlayer.play(MainActivity.this, url, hls); }
+        @JavascriptInterface public void pause() { RadioPlayer.pause(); }
+        @JavascriptInterface public void resume() { RadioPlayer.resume(); }
+        @JavascriptInterface public void stop() { RadioPlayer.stop(); }
+        @JavascriptInterface public void setVolume(double v) { RadioPlayer.setVolume((float) v); }
+        @JavascriptInterface public void setEq(boolean on, String csv) { RadioPlayer.setEq(on, csv); }
     }
 
     @Override protected void onCreate(Bundle b) {
@@ -52,6 +58,11 @@ public class MainActivity extends Activity {
         IntentFilter f = new IntentFilter(KeepAliveService.ACTION_TOGGLE);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(toggleReceiver, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(toggleReceiver, f);
+        RadioPlayer.listener = (ev, msg) -> runOnUiThread(() -> {
+            if (web == null) return;
+            String m = msg.replace("\\", " ").replace("'", " ").replace("\n", " ").replace("\r", " ");
+            web.evaluateJavascript("window.nativeEvent&&window.nativeEvent('" + ev + "','" + m + "')", null);
+        });
         startKeepAlive();
     }
 
@@ -69,6 +80,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         try { unregisterReceiver(toggleReceiver); } catch (Exception ignored) { }
+        RadioPlayer.listener = null;
+        RadioPlayer.release();
         stopService(new Intent(this, KeepAliveService.class));
         if (web != null) web.destroy();
         super.onDestroy();
