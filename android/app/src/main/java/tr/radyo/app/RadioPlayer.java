@@ -19,6 +19,8 @@ public final class RadioPlayer {
     public interface Listener { void onEvent(String ev, String msg); }
 
     public static volatile Listener listener;
+    public static volatile Listener serviceListener;
+    private static volatile boolean hasMedia = false;
     private static final Handler H = new Handler(Looper.getMainLooper());
     private static final int[] FREQS = {60, 230, 910, 3600, 14000};
     private static ExoPlayer player;
@@ -28,9 +30,16 @@ public final class RadioPlayer {
 
     private RadioPlayer() { }
 
+    public static void emit(String ev, String msg) { fire(ev, msg); }
+
+    public static boolean hasMedia() { return hasMedia; }
+
     private static void fire(String ev, String msg) {
+        String m = msg == null ? "" : msg;
+        Listener s = serviceListener;
+        if (s != null) s.onEvent(ev, m);
         Listener l = listener;
-        if (l != null) l.onEvent(ev, msg == null ? "" : msg);
+        if (l != null) l.onEvent(ev, m);
     }
 
     private static void init(Context c) {
@@ -94,6 +103,7 @@ public final class RadioPlayer {
     }
 
     public static void play(Context c, String url, boolean hls) {
+        hasMedia = true;
         H.post(() -> {
             init(c);
             MediaItem.Builder b = new MediaItem.Builder().setUri(url);
@@ -109,6 +119,7 @@ public final class RadioPlayer {
     public static void resume() { H.post(() -> { if (player != null) player.play(); }); }
 
     public static void stop() {
+        hasMedia = false;
         H.post(() -> { if (player != null) { player.stop(); player.clearMediaItems(); } });
     }
 

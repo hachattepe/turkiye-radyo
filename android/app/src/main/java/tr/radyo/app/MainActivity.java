@@ -2,10 +2,8 @@ package tr.radyo.app;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
@@ -15,12 +13,6 @@ import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
     private WebView web;
-
-    private final BroadcastReceiver toggleReceiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) {
-            if (web != null) web.post(() -> web.evaluateJavascript("window.toggleRadio&&window.toggleRadio()", null));
-        }
-    };
 
     /** Web sayfasından bildirimi güncelleme köprüsü. */
     private class Bridge {
@@ -33,6 +25,14 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void track(String title) {
             Intent i = new Intent(MainActivity.this, KeepAliveService.class).putExtra("title", title == null ? "" : title);
             try { startService(i); } catch (Exception ignored) { }
+        }
+        @JavascriptInterface public void station(String id) {
+            Intent i = new Intent(MainActivity.this, KeepAliveService.class).putExtra("stationId", id == null ? "" : id);
+            try { startService(i); } catch (Exception ignored) { }
+        }
+        @JavascriptInterface public void setLibrary(String json) {
+            getSharedPreferences("lib", MODE_PRIVATE).edit().putString("json", json).apply();
+            KeepAliveService.libraryChanged();
         }
         @JavascriptInterface public void pause() { RadioPlayer.pause(); }
         @JavascriptInterface public void resume() { RadioPlayer.resume(); }
@@ -59,9 +59,6 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient());
         if (b == null) web.loadUrl("file:///android_asset/index.html");
         else web.restoreState(b);
-        IntentFilter f = new IntentFilter(KeepAliveService.ACTION_TOGGLE);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(toggleReceiver, f, Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(toggleReceiver, f);
         RadioPlayer.listener = (ev, msg) -> runOnUiThread(() -> {
             if (web == null) return;
             String m = msg.replace("\\", " ").replace("'", " ").replace("\n", " ").replace("\r", " ");
@@ -83,7 +80,6 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
 
     @Override protected void onDestroy() {
-        try { unregisterReceiver(toggleReceiver); } catch (Exception ignored) { }
         RadioPlayer.listener = null;
         RadioPlayer.release();
         stopService(new Intent(this, KeepAliveService.class));

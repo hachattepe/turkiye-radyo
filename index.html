@@ -81,7 +81,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 </head>
 <body>
 <header>
-  <h1><span>📻 Türkiye Radyo <small>v1.10.0</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
+  <h1><span>📻 Türkiye Radyo <small>v1.11.0</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
   <div class="by">Created By E. ÇETİNKAYA</div>
   <input type="search" id="q" placeholder="Radyo ara…" autocomplete="off">
   <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tPop">⭐ Popüler</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="hq">💎 Yüksek kalite</button><button id="srt">A-Z sırala</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
@@ -125,7 +125,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
   <button class="btn2" id="bkMake">Kod oluştur ve kopyala</button><button class="btn2" id="bkLoad">Kodu içe aktar</button>
   <div class="note" id="bkMsg"></div>
   <h3>HAKKINDA</h3>
-  <div class="note">Türkiye Radyo v1.10.0 · Created By E. ÇETİNKAYA</div>
+  <div class="note">Türkiye Radyo v1.11.0 · Created By E. ÇETİNKAYA</div>
   <button class="btn2" id="setReset">Tüm ayarları sıfırla</button>
 </div></div>
 
@@ -206,15 +206,17 @@ async function ensurePopular(){
     if(added)ls.set('tr_popx',extras);
   }finally{popBusy=false}
   if(view==='pop')render();
+  syncLib();
 }
 let autoDone=false;
-function done(note){$('msg').style.display='none';buildTags();render();const l=ls.get('tr_last',null);if(l){const s=all.find(x=>x.id===l);if(s&&!cur){const go=S.autoPlay&&!autoDone;autoDone=true;setCur(s,go)}}}
+function done(note){$('msg').style.display='none';buildTags();render();if(NATIVE)ensurePopular();const l=ls.get('tr_last',null);if(l){const s=all.find(x=>x.id===l);if(s&&!cur){const go=S.autoPlay&&!autoDone;autoDone=true;setCur(s,go)}}}
 
 function buildTags(){
   const el=$('tags');el.innerHTML='';
   TAGS.forEach(t=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{tag=(tag===t?'':t);[...el.children].forEach(c=>c.classList.toggle('on',c.textContent===tag));render()};el.appendChild(b)});
 }
 function render(){
+  syncLib();
   const q=$('q').value.trim().toLocaleLowerCase('tr');
   let items=all;
   if(view==='fav')items=items.filter(x=>favs.includes(x.id));
@@ -244,6 +246,20 @@ function render(){
   });
   box.appendChild(frag);
 }
+/* ---- Android Auto / araç ekranı için listeler ---- */
+let libT=null;
+function libItem(s){return {id:s.id,name:s.name,url:s.url,hls:!!(s.hls||/\.m3u8(\?|$)/i.test(s.url)),sub:[qual(s),s.city].filter(Boolean).join(' · ')}}
+function syncLib(){
+  if(!NATIVE)return;
+  clearTimeout(libT);
+  libT=setTimeout(()=>{
+    try{
+      const byId=id=>all.find(x=>x.id===id);
+      const o={fav:favs.map(byId).filter(Boolean).map(libItem),pop:popList().map(libItem),recent:recent.map(byId).filter(Boolean).map(libItem)};
+      AndroidRadio.setLibrary(JSON.stringify(o));
+    }catch(e){}
+  },800);
+}
 function qual(s){return [s.bit?s.bit+' kbps':'',s.codec&&s.codec!=='UNKNOWN'?s.codec:''].filter(Boolean).join(' ')}
 function toggleFav(id){
   const added=!favs.includes(id);
@@ -253,7 +269,7 @@ function toggleFav(id){
 }
 
 let recent=ls.get('tr_recent',[]);
-function addRecent(id){recent=[id,...recent.filter(x=>x!==id)].slice(0,20);ls.set('tr_recent',recent)}
+function addRecent(id){recent=[id,...recent.filter(x=>x!==id)].slice(0,20);ls.set('tr_recent',recent);syncLib()}
 function setCur(s,play){
   cur=s;ls.set('tr_last',s.id);if(play)addRecent(s.id);
   $('nName').textContent=s.name;nat();$('st').textContent='';$('nTitle').textContent='';
@@ -316,7 +332,7 @@ function onAudioError(){
   failNext();
 }
 function nativeStart(){
-  killHls();nstate='buffering';$('st').textContent='Bağlanıyor…';
+  killHls();nstate='buffering';try{AndroidRadio.station(cur.id)}catch(e){}$('st').textContent='Bağlanıyor…';
   try{AndroidRadio.setVolume(+$('vol').value)}catch(e){}
   nativeEq();
   AndroidRadio.play(cur.url,!!(cur.hls||/\.m3u8(\?|$)/i.test(cur.url)));
@@ -349,6 +365,7 @@ window.nativeEvent=(ev,msg)=>{
   if(ev==='buffering'){nstate='buffering';$('pp').textContent='⏸';$('st').textContent='Tamponlanıyor…'}
   else if(ev==='playing'){nstate='playing';fails=0;$('pp').textContent='⏸';$('st').textContent='Çalıyor'+(cur&&qual(cur)?' · '+qual(cur):'')+(S.eq?' · EQ':'');nat()}
   else if(ev==='paused'){nstate='paused';$('pp').textContent='▶';if($('st').textContent.startsWith('Çalıyor'))$('st').textContent='Durdu';nat()}
+  else if(ev==='station'){const st=all.find(x=>x.id===msg);if(st){cur=st;ls.set('tr_last',st.id);addRecent(st.id);$('nName').textContent=st.name;$('nTitle').textContent='';document.querySelectorAll('.st').forEach(e=>e.classList.toggle('cur',e.dataset.id===st.id));nstate='buffering';$('pp').textContent='⏸';$('st').textContent='Bağlanıyor…'}}
   else if(ev==='title'){$('nTitle').textContent=msg?'♪ '+msg:'';try{AndroidRadio.track(msg)}catch(e){}}
   else if(ev==='error'){nstate='error';$('pp').textContent='▶';failNext()}
 };
