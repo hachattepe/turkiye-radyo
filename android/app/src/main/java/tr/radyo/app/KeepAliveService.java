@@ -10,6 +10,14 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.graphics.drawable.Icon;
 import android.media.MediaDescription;
 import android.media.MediaMetadata;
@@ -41,6 +49,9 @@ public class KeepAliveService extends MediaBrowserService {
     private String curId = "";
     private boolean playing = false;
     private boolean started = false;
+    private Bitmap art;          // çalan radyonun kapak görseli
+    private String artFor = "";   // art'ın ait olduğu radyo adı/logo
+    private volatile String logoUrl = "";
 
     private final BroadcastReceiver toggleRx = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { toggle(); }
@@ -203,10 +214,90 @@ public class KeepAliveService extends MediaBrowserService {
         } catch (Exception ignored) { }
     }
 
+
+    // ---------- kapak görseli ----------
+    private Bitmap makeArt(String nm) {
+        int S = 512;
+        Bitmap bm = Bitmap.createBitmap(S, S, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bm);
+        float hue = (Math.abs(nm.hashCode()) % 360);
+        int c1 = Color.HSVToColor(new float[]{hue, 0.65f, 0.55f});
+        int c2 = Color.HSVToColor(new float[]{(hue + 40) % 360, 0.75f, 0.25f});
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new LinearGradient(0, 0, S, S, c1, c2, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, S, S, p);
+        p.setShader(null);
+        p.setColor(0x22FFFFFF);
+        c.drawCircle(S * 0.85f, S * 0.15f, S * 0.45f, p);
+        c.drawCircle(S * 0.1f, S * 0.95f, S * 0.35f, p);
+        // eş merkezli yayın dalgaları
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(10); p.setColor(0x55FFFFFF);
+        for (int r = 1; r <= 3; r++) c.drawCircle(S / 2f, S * 0.40f, 70 * r, p);
+        p.setStyle(Paint.Style.FILL);
+        // baş harfler
+        String ini = initials(nm);
+        p.setColor(Color.WHITE); p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        p.setTextAlign(Paint.Align.CENTER); p.setTextSize(ini.length() > 2 ? 150 : 190);
+        c.drawText(ini, S / 2f, S * 0.40f + 62, p);
+        // radyo adı
+        p.setTextSize(40); p.setColor(0xFFFFFFFF);
+        String line = nm.length() > 22 ? nm.substring(0, 21) + "…" : nm;
+        c.drawText(line, S / 2f, S * 0.80f, p);
+        p.setTextSize(28); p.setColor(0xAAFFFFFF);
+        c.drawText("TÜRKİYE RADYO", S / 2f, S * 0.80f + 48, p);
+        return bm;
+    }
+
+    private static String initials(String nm) {
+        StringBuilder b = new StringBuilder();
+        for (String w : nm.trim().split("[\\s\\-_.]+")) {
+            if (w.isEmpty()) continue;
+            int cp = w.codePointAt(0);
+            if (Character.isLetterOrDigit(cp)) b.appendCodePoint(cp);
+            if (b.length() >= 3) break;
+        }
+        return b.length() == 0 ? "♪" : b.toString().toUpperCase(new java.util.Locale("tr"));
+    }
+
+    /** Radyonun kendi logosu varsa indirip kapak yapar; yoksa üretilen görsel kalır. */
+    private void fetchLogo(final String forName) {
+        final String url = logoUrl;
+        if (url == null || !url.startsWith("https")) return;
+        new Thread(() -> {
+            try {
+                java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                h.setConnectTimeout(5000); h.setReadTimeout(5000);
+                Bitmap b = BitmapFactory.decodeStream(h.getInputStream());
+                h.disconnect();
+                if (b == null || b.getWidth() < 48 || !forName.equals(artFor)) return;
+                int S = 512;
+                Bitmap out = Bitmap.createBitmap(S, S, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(out);
+                c.drawColor(Color.WHITE);
+                float k = Math.min(S * 0.86f / b.getWidth(), S * 0.86f / b.getHeight());
+                int w = (int) (b.getWidth() * k), hh = (int) (b.getHeight() * k);
+                c.drawBitmap(Bitmap.createScaledBitmap(b, w, hh, true), (S - w) / 2f, (S - hh) / 2f, null);
+                art = out;
+                refresh();
+            } catch (Exception ignored) { }
+        }).start();
+    }
+
     private void updateSession() {
+        String nm = name.isEmpty() ? "Türkiye Radyo" : name;
+        if (art == null || !artFor.equals(nm)) {
+            JSONObject cs = curId.isEmpty() ? null : findStation(curId);
+            logoUrl = cs == null ? "" : cs.optString("logo");
+            art = makeArt(nm); artFor = nm; fetchLogo(nm); }
         session.setMetadata(new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, name.isEmpty() ? "Türkiye Radyo" : name)
+                .putString(MediaMetadata.METADATA_KEY_TITLE, nm)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, title.isEmpty() ? "Türkiye Radyo" : title)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, "Türkiye Radyo")
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, nm)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, title.isEmpty() ? "Canlı yayın" : title)
+                .putBitmap(MediaMetadata.METADATA_KEY_ART, art)
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+                .putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, art)
                 .build());
         long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                 | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS
@@ -231,6 +322,7 @@ public class KeepAliveService extends MediaBrowserService {
         b.setContentTitle(name.isEmpty() ? "Türkiye Radyo" : name)
          .setContentText(playing ? (title.isEmpty() ? "Çalıyor" : title) : "Duraklatıldı")
          .setSmallIcon(android.R.drawable.ic_media_play)
+         .setLargeIcon(art)
          .setContentIntent(pi).setOngoing(true).addAction(act)
          .setCategory(Notification.CATEGORY_TRANSPORT)
          .setVisibility(Notification.VISIBILITY_PUBLIC)

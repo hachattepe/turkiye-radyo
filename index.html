@@ -81,7 +81,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
 </head>
 <body>
 <header>
-  <h1><span>📻 Türkiye Radyo <small>v1.11.0</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
+  <h1><span>📻 Türkiye Radyo <small>v1.12.0</small></span><button class="gear" id="gear" aria-label="Ayarlar">⚙️</button></h1>
   <div class="by">Created By E. ÇETİNKAYA</div>
   <input type="search" id="q" placeholder="Radyo ara…" autocomplete="off">
   <div class="tabs"><button id="tAll" class="on">Tümü</button><button id="tPop">⭐ Popüler</button><button id="tFav">★ Favoriler</button><button id="tRec">🕘 Son dinlenenler</button><button id="hq">💎 Yüksek kalite</button><button id="srt">A-Z sırala</button><button id="rnd">🎲 Rastgele</button><button id="ref">⟳ Listeyi yenile</button></div>
@@ -125,7 +125,7 @@ input[type=search]{width:100%;padding:11px 14px;border-radius:12px;border:0;back
   <button class="btn2" id="bkMake">Kod oluştur ve kopyala</button><button class="btn2" id="bkLoad">Kodu içe aktar</button>
   <div class="note" id="bkMsg"></div>
   <h3>HAKKINDA</h3>
-  <div class="note">Türkiye Radyo v1.11.0 · Created By E. ÇETİNKAYA</div>
+  <div class="note">Türkiye Radyo v1.12.0 · Created By E. ÇETİNKAYA</div>
   <button class="btn2" id="setReset">Tüm ayarları sıfırla</button>
 </div></div>
 
@@ -248,7 +248,7 @@ function render(){
 }
 /* ---- Android Auto / araç ekranı için listeler ---- */
 let libT=null;
-function libItem(s){return {id:s.id,name:s.name,url:s.url,hls:!!(s.hls||/\.m3u8(\?|$)/i.test(s.url)),sub:[qual(s),s.city].filter(Boolean).join(' · ')}}
+function libItem(s){return {id:s.id,name:s.name,logo:(s.logo&&s.logo.startsWith('https')?s.logo:''),url:s.url,hls:!!(s.hls||/\.m3u8(\?|$)/i.test(s.url)),sub:[qual(s),s.city].filter(Boolean).join(' · ')}}
 function syncLib(){
   if(!NATIVE)return;
   clearTimeout(libT);
